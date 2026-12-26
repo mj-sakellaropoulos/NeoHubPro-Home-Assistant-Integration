@@ -62,6 +62,7 @@ class NeoHubClient:
         self._shutdown = False
         
         # Callbacks
+        self._on_devices: list[Callable[[], None]] = []
         self._on_pgms: list[Callable[[], None]] = []
         self._on_virtual_zones: list[Callable[[], None]] = []
         self._on_connect: list[Callable[[], None]] = []
@@ -86,6 +87,17 @@ class NeoHubClient:
         """Return the WebSocket URL."""
         scheme = "wss" if self.ssl else "ws"
         return f"{scheme}://{self.host}:{self.port}/api/ws"
+
+    def register_devices_callback(self, callback: Callable[[], None]) -> Callable[[], None]:
+        self._on_devices.append(callback)
+        return lambda: self._on_devices.remove(callback)
+
+    def _devices_changed(self) -> None:
+        for callback in tuple(self._on_devices):
+            try:
+                callback()
+            except Exception:
+                _LOGGER.exception("Error in device callback")
 
     def register_pgms_callback(self, callback: Callable[[], None]) -> Callable[[], None]:
         self._on_pgms.append(callback)
@@ -254,6 +266,7 @@ class NeoHubClient:
         if was_connected:
             self._virtual_zones_changed()
             self._pgms_changed()
+            self._devices_changed()
             for callback in self._on_disconnect:
                 try:
                     callback()
@@ -338,6 +351,13 @@ class NeoHubClient:
             self._handle_full_state(data)
             self._virtual_zones_changed()
             self._pgms_changed()
+            self._devices_changed()
+        elif msg_type == "devices_update":
+            session = self._state.get(data.get("session_id"))
+            devices = data.get("devices")
+            if session is not None and isinstance(devices, list):
+                session["devices"] = devices
+                self._devices_changed()
         elif msg_type == "pgms_update":
             session = self._state.get(data.get("session_id"))
             pgms = data.get("pgms")

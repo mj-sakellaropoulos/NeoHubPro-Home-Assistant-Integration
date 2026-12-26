@@ -37,3 +37,17 @@ grid_options:
 ```
 
 The iframe shares the server keypad session. Keys start locked in each tab. Omit the matrix parameter for the plain LCD font. See [remaining work](TODO.md) and [offline regression tests](tests/README.md).
+
+## Enrolled devices
+
+NeoHubPro publishes individual Corbus and PowerG devices through the existing WebSocket connection. Each appears under the panel with diagnostic binary sensors for trouble, tamper and supervision loss. PowerG devices and Corbus power supplies also expose low battery. The trouble entity includes the current slot, bus, section, address, scan timestamps, completeness and active trouble labels. Wireless zones include zone number and name.
+
+The integration discovers devices after startup and on inventory updates. A disconnected panel or removed enrollment makes its entities unavailable. Missing health data can leave a sensor unknown. A clear supervision alarm does not establish connectivity. Battery percentages and signal measurements are not inferred.
+
+Identity uses the panel, bus and enrollment fingerprint. Moving slots preserves the entity IDs when the enrollment bytes remain unchanged. Replacing a device with a different enrollment creates separate entities. Older servers without device inventory continue to work.
+
+### Alarm dashboard
+
+The [example dashboard](examples/alarm-dashboard.yaml) includes alarm controls, zone and output tiles, three keypad diagnostic tiles and the virtual keypad. Replace example entity IDs with those from your device registry and use a browser-accessible NeoHubPro URL with the correct panel session ID. The example uses a wired keypad. Add a low battery tile only for devices with that entity.
+
+The HS3128 bench registered a Corbus keypad under the panel with trouble, tamper and supervision loss sensors. Enrollment and a clear trouble summary do not verify that the keypad is responding. PowerG enrollment and real fault transitions still need hardware coverage.

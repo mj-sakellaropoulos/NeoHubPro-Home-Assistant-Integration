@@ -10,7 +10,9 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -63,6 +65,40 @@ async def async_setup_entry(
             )
 
     async_add_entities(entities)
+
+    # Enrollment can finish after platform setup. Share one index across all sensors.
+    enrolled = {}
+    known = set()
+
+    @callback
+    def refresh_devices():
+        enrolled.clear()
+        new = []
+        for session_id, session in coordinator.state.items():
+            for device in session.get("devices", []):
+                if not isinstance(device, dict) or not device.get("device_id"):
+                    continue
+                key = (session_id, device["device_id"])
+                enrolled[key] = device
+                if key in known:
+                    continue
+                parent = dr.async_get(hass).async_get_or_create(
+                    config_entry_id=entry.entry_id,
+                    identifiers={(DOMAIN, session_id)},
+                    name=session.get("name") or session_id,
+                    manufacturer="DSC",
+                    model="Neo",
+                )
+                known.add(key)
+                for field, name, kind in DEVICE_FLAGS:
+                    if field == "low_battery" and device["bus"] == "Corbus" and "supply" not in device["device_type"].lower():
+                        continue
+                    new.append(DeviceDiagnostic(coordinator.client, enrolled, key, field, name, kind, parent.id))
+        if new:
+            async_add_entities(new)
+
+    entry.async_on_unload(coordinator.client.register_devices_callback(refresh_devices))
+    refresh_devices()
 
 
 class DscZoneSensor(BinarySensorEntity):
@@ -151,3 +187,59 @@ class DscZoneSensor(BinarySensorEntity):
     def _handle_connection_state(self, connected: bool) -> None:
         """Handle a connection state change."""
         self.async_write_ha_state()
+
+
+DEVICE_FLAGS = (
+    ("trouble", "Trouble", BinarySensorDeviceClass.PROBLEM),
+    ("tamper", "Tamper", BinarySensorDeviceClass.TAMPER),
+    ("supervision_loss", "Supervision loss", BinarySensorDeviceClass.PROBLEM),
+    ("low_battery", "Low battery", BinarySensorDeviceClass.BATTERY),
+)
+
+
+class DeviceDiagnostic(BinarySensorEntity):
+    """A panel-reported condition on a specific enrollment."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, client, enrolled, key, field, name, kind, parent_id):
+        self._client = client
+        self._enrolled = enrolled
+        self._key = key
+        self._field = field
+        session_id, device_id = key
+        device = enrolled[key]
+        identity = f"{session_id}_device_{device_id}"
+        self._attr_unique_id = f"{identity}_{field}"
+        self._attr_name = name
+        self._attr_device_class = kind
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, identity)},
+            via_device_id=parent_id,
+            name=device.get("zone_name") or f"{device['bus']} {device['device_type']} {device_id[-6:]}",
+            manufacturer="DSC",
+            model=device["device_type"],
+        )
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        self.async_on_remove(self._client.register_devices_callback(self.async_write_ha_state))
+
+    @property
+    def available(self):
+        return self._client.connected and self._key in self._enrolled
+
+    @property
+    def is_on(self):
+        return self._enrolled.get(self._key, {}).get(self._field)
+
+    @property
+    def extra_state_attributes(self):
+        if self._field != "trouble":
+            return {}
+        device = self._enrolled.get(self._key, {})
+        return {key: device[key] for key in (
+            "bus", "slot", "section", "address", "zone_number", "zone_name", "inventory_at", "summary_at", "complete", "active_troubles"
+        ) if key in device}

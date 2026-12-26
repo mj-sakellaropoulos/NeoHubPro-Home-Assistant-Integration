@@ -1,0 +1,91 @@
+title: Alarm
+views:
+  - title: Alarm
+    path: overview
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Alarm panel
+            icon: mdi:shield-home
+          - type: tile
+            entity: alarm_control_panel.living_room_example_panel_partition_1
+            name: Partition 1
+            grid_options: {columns: 12}
+            features:
+              - type: alarm-modes
+                modes: [armed_home, armed_away, armed_night, disarmed]
+          - type: heading
+            heading: Zones
+            icon: mdi:door
+          - type: tile
+            entity: binary_sensor.living_room_example_panel_contact_test
+            name: Contact test
+          - type: tile
+            entity: switch.living_room_example_panel_bypass_contact_test
+            name: Bypass contact
+            color: amber
+            icon: mdi:shield-off-outline
+          - type: tile
+            entity: binary_sensor.living_room_example_panel_zone_10
+            name: Zone 10
+          - type: tile
+            entity: switch.living_room_example_panel_bypass_zone_10
+            name: Bypass 10
+            color: amber
+            icon: mdi:shield-off-outline
+          - type: tile
+            entity: binary_sensor.living_room_example_panel_zone_11
+            name: Zone 11
+          - type: tile
+            entity: switch.living_room_example_panel_bypass_zone_11
+            name: Bypass 11
+            color: amber
+            icon: mdi:shield-off-outline
+          - type: heading
+            heading: Virtual contacts
+            icon: mdi:electric-switch
+          - type: tile
+            entity: switch.living_room_example_panel_virtual_1_zone_10_open
+            name: Zone 10 open
+            color: red
+          - type: tile
+            entity: switch.living_room_example_panel_virtual_2_zone_11_open
+            name: Zone 11 open
+            color: red
+          - type: heading
+            heading: Programmable outputs
+            icon: mdi:power-plug
+          - type: tile
+            entity: switch.living_room_example_panel_pgm_1_partition_1_output_1
+            name: PGM 1 · Partition 1 · Output 1
+            grid_options: {columns: 12}
+          - type: heading
+            heading: Corbus keypad 1
+            icon: mdi:dialpad
+          - type: tile
+            entity: binary_sensor.corbus_keypad_abcdef_trouble
+            name: Trouble
+            color: amber
+          - type: tile
+            entity: binary_sensor.corbus_keypad_abcdef_tamper
+            name: Tamper
+            color: red
+          - type: tile
+            entity: binary_sensor.corbus_keypad_abcdef_supervision_loss
+            name: Supervision loss
+            color: red
+            grid_options: {columns: 12}
+      - type: grid
+        cards:
+          - type: heading
+            heading: Virtual keypad
+            icon: mdi:dialpad
+          - type: iframe
+            url: "http://neohub.example:8080/keypad/card/EXAMPLE_PANEL?matrix=true"
+            aspect_ratio: "125%"
+            grid_options:
+              columns: 12
+              rows: 11

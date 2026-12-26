@@ -26,7 +26,7 @@ def snapshot():
 class EntityTests(IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.hass = SimpleNamespace(data={})
-        self.entry = SimpleNamespace(entry_id="test")
+        self.entry = SimpleNamespace(entry_id="test", async_on_unload=Mock())
         self.hub = coordinator.NeoHubCoordinator(self.hass, "example.invalid", 8080, False)
         self.hass.data[DOMAIN] = {"test": self.hub}
         self.hub.client._handle_message(snapshot())
@@ -34,6 +34,34 @@ class EntityTests(IsolatedAsyncioTestCase):
         await alarm_control_panel.async_setup_entry(self.hass, self.entry, panels.extend)
         await binary_sensor.async_setup_entry(self.hass, self.entry, self.zones.extend)
         self.panel, = panels
+
+    @patch.object(binary_sensor.dr, "async_get")
+    async def test_discover_device_restore_move_and_remove(self, registry):
+        registry.return_value.async_get_or_create.return_value.id = "parent"
+        client = self.hub.client
+        client._connected = True
+        device = {"device_id": "Corbus-AA1122", "device_type": "Keypad", "bus": "Corbus",
+                  "slot": 1, "trouble": True, "tamper": True, "supervision_loss": None}
+        def update(*items):
+            client._handle_message({"type": "devices_update", "session_id": "BENCH", "devices": list(items)})
+
+        update(device)
+        trouble, tamper, loss = self.zones[3:]
+        self.assertEqual(trouble.device_info.via_device_id, "parent")
+        self.assertTrue(tamper.is_on)
+        self.assertIsNone(loss.is_on)
+        update(dict(device, slot=2, trouble=False, tamper=False))
+        self.assertEqual(len(self.zones), 6)
+        self.assertFalse(tamper.is_on)
+        self.assertEqual(trouble.extra_state_attributes["slot"], 2)
+        update()
+        self.assertFalse(trouble.available)
+        update(dict(device, bus="PowerG", device_id="PowerG-BB1122", low_battery=True))
+        self.assertEqual(len(self.zones), 10)
+        self.assertTrue(self.zones[-1].is_on)
+        self.assertFalse(trouble.available)
+        client._connected = False
+        self.assertFalse(self.zones[-1].available)
 
     async def test_bench_entity_identity_and_device_grouping(self):
         self.assertEqual(self.panel.unique_id, "BENCH_partition_1")

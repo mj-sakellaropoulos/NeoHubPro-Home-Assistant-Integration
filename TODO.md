@@ -4,7 +4,9 @@
 
 - Add an optional reusable dashboard template with entity selection and responsive keypad sizing.
 - Improve diagnostics for unavailable mappings, unreported PGM state and unsupported server capabilities.
-- Evaluate read-only PowerG and Corbus inventory entities after device identification is verified.
+- Verify PowerG battery and supervision reports on a populated panel. Confirm enrollment fingerprints survive device setting changes and slot moves.
+- Check device registry migration on older Home Assistant releases. Parent linkage uses via_device_id.
+- Keep signal levels and battery percentages unavailable until measurement units and device mappings are confirmed.
 
 ## Tests
 

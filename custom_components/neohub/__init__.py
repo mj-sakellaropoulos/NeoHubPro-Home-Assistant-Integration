@@ -11,6 +11,7 @@ from homeassistant.const import CONF_HOST, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 
+from .actions import register_actions
 from .const import CONF_ACCESS_TOKEN, CONF_SSL, DEFAULT_SSL, DOMAIN
 from .coordinator import NeoHubCoordinator
 
@@ -19,12 +20,18 @@ _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[Platform] = [
     Platform.ALARM_CONTROL_PANEL,
     Platform.BINARY_SENSOR,
+    Platform.SWITCH,
 ]
 
 CONNECT_RETRY_ATTEMPTS = 3
 CONNECT_RETRY_DELAY = 5
 INITIAL_STATE_TIMEOUT = 30
 STATE_STABLE_SECONDS = 10
+
+
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    register_actions(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -49,7 +56,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             break
         if attempt < CONNECT_RETRY_ATTEMPTS:
             _LOGGER.info(
-                "Retrying NeoHub connection in %ss (attempt %s/%s)",
+                "Retrying NeoHubPro connection in %ss (attempt %s/%s)",
                 CONNECT_RETRY_DELAY,
                 attempt + 1,
                 CONNECT_RETRY_ATTEMPTS,
@@ -59,7 +66,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not connected:
         await coordinator.async_shutdown()
         raise ConfigEntryNotReady(
-            f"Failed to connect to NeoHub at {host}:{port} "
+            f"Failed to connect to NeoHubPro at {host}:{port} "
             f"after {CONNECT_RETRY_ATTEMPTS} attempts"
         )
 
@@ -73,17 +80,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not coordinator.state:
         await coordinator.async_shutdown()
         raise ConfigEntryNotReady(
-            f"Connected to NeoHub at {host}:{port} but did not receive "
+            f"Connected to NeoHubPro at {host}:{port} but did not receive "
             f"initial state within {INITIAL_STATE_TIMEOUT}s"
         )
 
-    _LOGGER.debug("Received initial state, waiting for stable state from NeoHub")
+    _LOGGER.debug("Received initial state, waiting for stable state from NeoHubPro")
     while await coordinator.async_wait_for_state_update(STATE_STABLE_SECONDS):
         _LOGGER.debug("Received updated full_state, waiting for stable state...")
 
     state = coordinator.state
     _LOGGER.info(
-        "NeoHub state stable: %d session(s), %d partition(s), %d zone(s)",
+        "NeoHubPro state stable: %d session(s), %d partition(s), %d zone(s)",
         len(state),
         sum(len(s.get("partitions", [])) for s in state.values()),
         sum(len(s.get("zones", [])) for s in state.values()),

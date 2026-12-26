@@ -1,4 +1,4 @@
-"""Python library for NeoHub - WebSocket bridge for DSC Neo alarm panels."""
+"""Python library for NeoHubPro - WebSocket bridge for DSC Neo alarm panels."""
 
 from .client import NeoHubClient, NeoHubConnectionError, NeoHubError
 

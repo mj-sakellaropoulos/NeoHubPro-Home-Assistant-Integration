@@ -1,0 +1,159 @@
+bypass_zone:
+  name: Set zone bypass
+  description: Bypass or restore a zone on the selected partition. A bypassed zone will not protect its area.
+  target:
+    entity:
+      domain: alarm_control_panel
+      integration: neohub
+  fields:
+    zone_number:
+      name: Zone number
+      required: true
+      selector:
+        number: {min: 1, max: 255, mode: box}
+    bypass:
+      name: Bypass
+      description: Turn off to restore protection.
+      required: true
+      selector:
+        boolean: {}
+    code:
+      name: Access code
+      description: Leave out to use the default access code stored in NeoHubPro. Avoid storing codes in automations.
+      selector:
+        text: {type: password}
+
+send_banner:
+  name: Send keypad banner
+  description: Display up to two lines of 16 characters each. Enter at least one line.
+  target:
+    entity:
+      domain: alarm_control_panel
+      integration: neohub
+  fields:
+    line1:
+      name: First line
+      selector:
+        text: {}
+    line2:
+      name: Second line
+      selector:
+        text: {}
+    route:
+      name: Target
+      default: both
+      selector:
+        select:
+          options:
+            - {value: both, label: Partition and keypad}
+            - {value: partition, label: Partition only}
+            - {value: keypad, label: Keypad only}
+    keypad:
+      name: Keypad number
+      default: 1
+      selector:
+        number: {min: 1, max: 32, mode: box}
+    duration:
+      name: Display duration
+      default: 5
+      selector:
+        number: {min: 1, max: 255, mode: box}
+
+buzzer:
+  name: Control keypad buzzer
+  description: Play a keypad sound or select Stop to silence the pattern.
+  target:
+    entity:
+      domain: alarm_control_panel
+      integration: neohub
+  fields:
+    keypad:
+      name: Keypad number
+      default: 1
+      selector:
+        number: {min: 1, max: 32, mode: box}
+    pattern:
+      name: Buzzer pattern
+      required: true
+      default: "9"
+      selector:
+        select:
+          options:
+            - {value: "0", label: "Stop"}
+            - {value: "1", label: "Trouble"}
+            - {value: "2", label: "Steady tone"}
+            - {value: "3", label: "Ring back"}
+            - {value: "4", label: "Walk test"}
+            - {value: "5", label: "Error 1 s"}
+            - {value: "6", label: "Error 2 s"}
+            - {value: "7", label: "Error 3 s"}
+            - {value: "8", label: "Error 4 s"}
+            - {value: "9", label: "1 beep"}
+            - {value: "10", label: "2 beeps"}
+            - {value: "11", label: "3 beeps"}
+            - {value: "12", label: "4 beeps"}
+            - {value: "13", label: "6 beeps"}
+            - {value: "14", label: "Entry delay"}
+            - {value: "15", label: "Entry alarm"}
+            - {value: "16", label: "Entry warning"}
+            - {value: "17", label: "Alarm memory"}
+            - {value: "18", label: "Exit delay"}
+            - {value: "19", label: "Exit warning"}
+            - {value: "20", label: "Pendant test"}
+            - {value: "21", label: "Burglary tone"}
+            - {value: "22", label: "Auto-arm prealert"}
+            - {value: "23", label: "Inactivity prealert"}
+            - {value: "24", label: "DLS beep"}
+            - {value: "25", label: "Standard chime"}
+            - {value: "26", label: "Bing-bing"}
+            - {value: "27", label: "Ding-ding"}
+            - {value: "28", label: "Alarm chime"}
+            - {value: "29", label: "Urgent"}
+            - {value: "30", label: "Urgent with trouble"}
+            - {value: "31", label: "Exit with alarm"}
+            - {value: "32", label: "Exit warning with alarm"}
+            - {value: "33", label: "Stay exit"}
+            - {value: "34", label: "Stay exit alarm"}
+            - {value: "35", label: "Stay prealert"}
+            - {value: "36", label: "Bus fault"}
+    duration:
+      name: Duration
+      description: Panel duration value. Ignored for Stop.
+      default: 1
+      selector:
+        number: {min: 1, max: 255, mode: box}
+
+set_virtual_zone:
+  name: Set virtual zone status
+  description: Select a virtual contact switch. Enable only the fields you want to change. Opening or tampering with a zone may trigger an alarm.
+  target:
+    entity:
+      domain: switch
+      integration: neohub
+  fields:
+    open:
+      name: Open
+      selector:
+        boolean: {}
+    tamper:
+      name: Tamper
+      selector:
+        boolean: {}
+    fault:
+      name: Fault
+      selector:
+        boolean: {}
+    low_battery:
+      name: Low battery
+      selector:
+        boolean: {}
+    ac_trouble:
+      name: AC trouble
+      description: NeoHubPro tracks the last accepted value because the panel does not report this field.
+      selector:
+        boolean: {}
+    masked:
+      name: Masked
+      description: NeoHubPro tracks the last accepted value because the panel does not report this field.
+      selector:
+        boolean: {}

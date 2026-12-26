@@ -1,4 +1,4 @@
-"""Constants for the DSC Neo (via NeoHub) integration."""
+"""Constants for the DSC Neo (via NeoHubPro) integration."""
 
 DOMAIN = "neohub"
 

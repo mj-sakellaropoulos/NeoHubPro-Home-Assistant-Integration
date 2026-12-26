@@ -28,7 +28,7 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
 
 
 class NeoHubConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Handle a config flow for DSC Neo (via NeoHub)."""
+    """Handle a config flow for DSC Neo (via NeoHubPro)."""
 
     VERSION = 1
 
@@ -43,7 +43,7 @@ class NeoHubConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             if await self._test_connection(user_input):
                 return self.async_create_entry(
-                    title=f"NeoHub server ({user_input[CONF_HOST]})",
+                    title=f"NeoHubPro server ({user_input[CONF_HOST]})",
                     data=user_input,
                 )
             errors["base"] = "cannot_connect"
@@ -80,7 +80,7 @@ class NeoHubConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             if await self._test_connection(self._hassio_discovery):
                 return self.async_create_entry(
-                    title=f"NeoHub ({self._hassio_discovery[CONF_HOST]})",
+                    title=f"NeoHubPro ({self._hassio_discovery[CONF_HOST]})",
                     data=self._hassio_discovery,
                 )
             errors["base"] = "cannot_connect"
@@ -95,7 +95,7 @@ class NeoHubConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def _test_connection(self, data: dict[str, Any]) -> bool:
-        """Test whether we can connect to the NeoHub WebSocket."""
+        """Test whether we can connect to the NeoHubPro WebSocket."""
         client = NeoHubClient(
             host=data[CONF_HOST],
             port=data[CONF_PORT],

@@ -1,6 +1,6 @@
 {
   "domain": "neohub",
-  "name": "DSC Neo",
+  "name": "NeoHubPro",
   "codeowners": [],
   "config_flow": true,
   "documentation": "https://github.com/BrianHumlicek/NeoHub-Home-Assistant-Integration",

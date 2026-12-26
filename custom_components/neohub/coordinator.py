@@ -1,4 +1,4 @@
-"""Coordinator for DSC Neo (via NeoHub) integration."""
+"""Coordinator for DSC Neo (via NeoHubPro) integration."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class NeoHubCoordinator:
-    """Coordinator to manage NeoHub client and Home Assistant integration."""
+    """Coordinator to manage NeoHubPro client and Home Assistant integration."""
 
     def __init__(
         self,
@@ -60,12 +60,12 @@ class NeoHubCoordinator:
             self._register_callbacks()
 
     async def async_connect(self) -> bool:
-        """Connect to NeoHub. Returns True on success."""
+        """Connect to NeoHubPro. Returns True on success."""
         try:
             await self._client.connect()
         except NeoHubConnectionError as err:
             _LOGGER.warning(
-                "Failed to connect to NeoHub (%s:%s): %s",
+                "Failed to connect to NeoHubPro (%s:%s): %s",
                 self._client.host,
                 self._client.port,
                 err,
@@ -116,7 +116,7 @@ class NeoHubCoordinator:
 
     def _handle_disconnection(self) -> None:
         """Handle disconnection event."""
-        _LOGGER.warning("DSC Neo disconnected")
+        _LOGGER.warning("NeoHubPro disconnected")
         async_dispatcher_send(self.hass, SIGNAL_CONNECTION_STATE, False)
 
     def _handle_full_state(self, data: dict[str, Any]) -> None:

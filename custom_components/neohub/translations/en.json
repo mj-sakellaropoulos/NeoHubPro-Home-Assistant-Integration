@@ -2,8 +2,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect to NeoHub",
-        "description": "Configure your NeoHub connection to integrate DSC Neo alarm panels.",
+        "title": "Connect to NeoHubPro",
+        "description": "Configure your NeoHubPro connection to integrate DSC Neo alarm panels.",
         "data": {
           "host": "Host",
           "port": "Port",
@@ -12,15 +12,15 @@
         }
       },
       "hassio_confirm": {
-        "title": "NeoHub Discovered",
-        "description": "The NeoHub add-on was discovered at {host}:{port}. Do you want to set it up?"
+        "title": "NeoHubPro Discovered",
+        "description": "The NeoHubPro add-on was discovered at {host}:{port}. Do you want to set it up?"
       }
     },
     "error": {
-      "cannot_connect": "Failed to connect to NeoHub. Check the host and port."
+      "cannot_connect": "Failed to connect to NeoHubPro. Check the host and port."
     },
     "abort": {
-      "already_configured": "This NeoHub is already configured."
+      "already_configured": "This NeoHubPro is already configured."
     }
   }
 }

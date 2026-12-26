@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pyneohub"
 version = "0.1.0"
-description = "Python library for NeoHub - WebSocket bridge for DSC Neo alarm panels"
+description = "Python library for NeoHubPro - WebSocket bridge for DSC Neo alarm panels"
 readme = "README_LIBRARY.md"
 requires-python = ">=3.11"
 license = {text = "MIT"}
@@ -26,10 +26,6 @@ dependencies = [
     "aiohttp>=3.8.0",
 ]
 
-[project.urls]
-Homepage = "https://github.com/BrianHumlicek/NeoHub-Home-Assistant-Integration"
-Repository = "https://github.com/BrianHumlicek/NeoHub-Home-Assistant-Integration"
-"Bug Tracker" = "https://github.com/BrianHumlicek/NeoHub-Home-Assistant-Integration/issues"
-
 [tool.setuptools.packages.find]
+where = ["custom_components/neohub"]
 include = ["pyneohub*"]

@@ -1,4 +1,4 @@
-"""Alarm control panel platform for DSC Neo (via NeoHub) integration."""
+"""Alarm control panel platform for DSC Neo (via NeoHubPro) integration."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .actions import run_action
 from .const import DOMAIN, SIGNAL_CONNECTION_STATE, SIGNAL_STATE_UPDATED
 from .coordinator import NeoHubCoordinator
 
@@ -43,7 +44,7 @@ async def async_setup_entry(
 
     entities: list[DscAlarmPanel] = []
     for session_id, session in coordinator.state.items():
-        session_name = session.get("name", f"DSC Neo {session_id}")
+        session_name = session.get("name", f"NeoHubPro {session_id}")
         for partition in session.get("partitions", []):
             entities.append(
                 DscAlarmPanel(
@@ -56,6 +57,7 @@ async def async_setup_entry(
                         f"Partition {partition['partition_number']}",
                     ),
                     initial_status=partition.get("status", "unknown"),
+                    alarm_memory=partition.get("alarm_memory"),
                 )
             )
 
@@ -82,12 +84,14 @@ class DscAlarmPanel(AlarmControlPanelEntity):
         partition_number: int,
         partition_name: str,
         initial_status: str,
+        alarm_memory: bool | None = None,
     ) -> None:
         """Initialize the alarm panel entity."""
         self._coordinator = coordinator
         self._session_id = session_id
         self._partition_number = partition_number
         self._status = initial_status
+        self._alarm_memory = alarm_memory
         self._attr_unique_id = f"{session_id}_partition_{partition_number}"
         self._attr_name = partition_name
         self._attr_device_info = DeviceInfo(
@@ -96,6 +100,10 @@ class DscAlarmPanel(AlarmControlPanelEntity):
             manufacturer="DSC",
             model="Neo",
         )
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"alarm_memory": self._alarm_memory} if self._alarm_memory is not None else {}
 
     @property
     def alarm_state(self) -> AlarmControlPanelState | None:
@@ -127,6 +135,8 @@ class DscAlarmPanel(AlarmControlPanelEntity):
     @callback
     def _handle_update(self, data: dict[str, Any]) -> None:
         """Handle a partition state update."""
+        if "alarm_memory" in data:
+            self._alarm_memory = data["alarm_memory"]
         if "status" in data:
             self._status = data["status"]
         self.async_write_ha_state()
@@ -159,3 +169,15 @@ class DscAlarmPanel(AlarmControlPanelEntity):
         await self._coordinator.client.disarm(
             self._session_id, self._partition_number, code
         )
+
+    async def async_bypass_zone(self, **fields) -> None:
+        await run_action(self._coordinator.client.bypass_zone(
+            self._session_id, self._partition_number, **fields))
+
+    async def async_send_banner(self, **fields) -> None:
+        await run_action(self._coordinator.client.send_banner(
+            self._session_id, self._partition_number, **fields))
+
+    async def async_buzzer(self, **fields) -> None:
+        await run_action(self._coordinator.client.buzzer(
+            self._session_id, self._partition_number, **fields))

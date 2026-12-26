@@ -42,7 +42,7 @@ async def async_setup_entry(
 
     entities: list[DscZoneSensor] = []
     for session_id, session in coordinator.state.items():
-        session_name = session.get("name", f"DSC Neo {session_id}")
+        session_name = session.get("name", f"NeoHubPro {session_id}")
         for zone in session.get("zones", []):
             entities.append(
                 DscZoneSensor(
@@ -57,6 +57,8 @@ async def async_setup_entry(
                     initial_open=zone.get("open", False),
                     initial_bypassed=zone.get("bypassed", False),
                     partition_list=zone.get("partitions", []),
+                    in_alarm=zone.get("in_alarm"),
+                    alarm_memory=zone.get("alarm_memory"),
                 )
             )
 
@@ -79,12 +81,15 @@ class DscZoneSensor(BinarySensorEntity):
         initial_open: bool,
         initial_bypassed: bool,
         partition_list: list[int],
+        in_alarm: bool | None = None,
+        alarm_memory: bool | None = None,
     ) -> None:
         """Initialize the binary sensor entity."""
         self._coordinator = coordinator
         self._session_id = session_id
         self._zone_number = zone_number
         self._bypassed = initial_bypassed
+        self._alarms = {k: v for k, v in (("in_alarm", in_alarm), ("alarm_memory", alarm_memory)) if v is not None}
         self._partition_list = partition_list
         self._attr_unique_id = f"{session_id}_zone_{zone_number}"
         self._attr_name = zone_name
@@ -101,6 +106,7 @@ class DscZoneSensor(BinarySensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return extra state attributes."""
         return {
+            **self._alarms,
             "bypassed": self._bypassed,
             "partitions": self._partition_list,
         }
@@ -130,6 +136,9 @@ class DscZoneSensor(BinarySensorEntity):
     @callback
     def _handle_update(self, data: dict[str, Any]) -> None:
         """Handle a zone state update."""
+        for key in ("in_alarm", "alarm_memory"):
+            if key in data:
+                self._alarms[key] = data[key]
         if "open" in data:
             self._attr_is_on = data["open"]
         if "bypassed" in data:

@@ -1,10 +1,11 @@
-"""NeoHub WebSocket client library."""
+"""NeoHubPro WebSocket client library."""
 
 from __future__ import annotations
 
 import asyncio
 import json
 import logging
+from uuid import uuid4
 from collections.abc import Callable
 from typing import Any
 
@@ -12,12 +13,14 @@ import aiohttp
 
 _LOGGER = logging.getLogger(__name__)
 
+VIRTUAL_FLAGS = {"open": 1, "tamper": 2, "fault": 4, "low_battery": 8, "ac_trouble": 16, "masked": 32}
+
 RECONNECT_INTERVAL = 10
 MAX_RECONNECT_INTERVAL = 300
 
 
 class NeoHubError(Exception):
-    """Base exception for NeoHub client."""
+    """Base exception for NeoHubPro client."""
 
 
 class NeoHubConnectionError(NeoHubError):
@@ -25,7 +28,7 @@ class NeoHubConnectionError(NeoHubError):
 
 
 class NeoHubClient:
-    """WebSocket client for NeoHub."""
+    """WebSocket client for NeoHubPro."""
 
     def __init__(
         self,
@@ -54,9 +57,13 @@ class NeoHubClient:
         self._connected = False
         self._listen_task: asyncio.Task | None = None
         self._reconnect_task: asyncio.Task | None = None
+        self.capabilities: set[str] = set()
+        self._pending: dict[str, asyncio.Future[None]] = {}
         self._shutdown = False
         
         # Callbacks
+        self._on_pgms: list[Callable[[], None]] = []
+        self._on_virtual_zones: list[Callable[[], None]] = []
         self._on_connect: list[Callable[[], None]] = []
         self._on_disconnect: list[Callable[[], None]] = []
         self._on_full_state: list[Callable[[dict[str, Any]], None]] = []
@@ -79,6 +86,28 @@ class NeoHubClient:
         """Return the WebSocket URL."""
         scheme = "wss" if self.ssl else "ws"
         return f"{scheme}://{self.host}:{self.port}/api/ws"
+
+    def register_pgms_callback(self, callback: Callable[[], None]) -> Callable[[], None]:
+        self._on_pgms.append(callback)
+        return lambda: self._on_pgms.remove(callback)
+
+    def _pgms_changed(self) -> None:
+        for callback in tuple(self._on_pgms):
+            try:
+                callback()
+            except Exception:
+                _LOGGER.exception("Error in PGM callback")
+
+    def register_virtual_zones_callback(self, callback: Callable[[], None]) -> Callable[[], None]:
+        self._on_virtual_zones.append(callback)
+        return lambda: self._on_virtual_zones.remove(callback)
+
+    def _virtual_zones_changed(self) -> None:
+        for callback in tuple(self._on_virtual_zones):
+            try:
+                callback()
+            except Exception:
+                _LOGGER.exception("Error in virtual zone callback")
 
     def register_connection_callback(
         self, callback: Callable[[], None]
@@ -185,11 +214,11 @@ class NeoHubClient:
 
             self._listen_task = asyncio.create_task(self._listen())
 
-            _LOGGER.info("Connected to NeoHub at %s:%s", self.host, self.port)
+            _LOGGER.info("Connected to NeoHubPro at %s:%s", self.host, self.port)
             return True
 
         except Exception as err:
-            _LOGGER.error("Failed to connect to NeoHub: %s", err)
+            _LOGGER.error("Failed to connect to NeoHubPro: %s", err)
             await self._cleanup()
             raise NeoHubConnectionError(f"Connection failed: {err}") from err
 
@@ -206,6 +235,11 @@ class NeoHubClient:
 
     async def _cleanup(self) -> None:
         """Clean up the WebSocket and HTTP session."""
+        self.capabilities.clear()
+        for future in self._pending.values():
+            if not future.done():
+                future.set_exception(NeoHubConnectionError("Disconnected. Check panel state before retrying."))
+        self._pending.clear()
         was_connected = self._connected
         self._connected = False
 
@@ -218,6 +252,8 @@ class NeoHubClient:
         self._session = None
 
         if was_connected:
+            self._virtual_zones_changed()
+            self._pgms_changed()
             for callback in self._on_disconnect:
                 try:
                     callback()
@@ -272,7 +308,7 @@ class NeoHubClient:
         try:
             while not self._shutdown:
                 _LOGGER.warning(
-                    "NeoHub disconnected. Reconnecting in %s seconds...", interval
+                    "NeoHubPro disconnected. Reconnecting in %s seconds...", interval
                 )
                 await asyncio.sleep(interval)
                 if self._shutdown:
@@ -290,15 +326,37 @@ class NeoHubClient:
         """Handle an incoming WebSocket message."""
         msg_type = data.get("type")
 
-        if msg_type == "full_state":
+        if msg_type == "command_result":
+            future = self._pending.get(data.get("request_id"))
+            if future is not None and not future.done():
+                if data.get("success") is True:
+                    future.set_result(None)
+                else:
+                    future.set_exception(NeoHubError(data.get("message") or "Command rejected"))
+        elif msg_type == "full_state":
+            self.capabilities = set(data.get("capabilities", []))
             self._handle_full_state(data)
+            self._virtual_zones_changed()
+            self._pgms_changed()
+        elif msg_type == "pgms_update":
+            session = self._state.get(data.get("session_id"))
+            pgms = data.get("pgms")
+            if session is not None and isinstance(pgms, list):
+                session["pgms"] = pgms
+                self._pgms_changed()
+        elif msg_type == "virtual_zones_update":
+            session = self._state.get(data.get("session_id"))
+            zones = data.get("virtual_zones")
+            if session is not None and isinstance(zones, list):
+                session["virtual_zones"] = zones
+                self._virtual_zones_changed()
         elif msg_type == "partition_update":
             self._handle_partition_update(data)
         elif msg_type == "zone_update":
             self._handle_zone_update(data)
         elif msg_type == "error":
             error_msg = data.get("message", "Unknown error")
-            _LOGGER.error("NeoHub server error: %s", error_msg)
+            _LOGGER.error("NeoHubPro server error: %s", error_msg)
             for callback in self._on_error:
                 try:
                     callback(error_msg)
@@ -345,6 +403,8 @@ class NeoHubClient:
         if session_id in self._state:
             for partition in self._state[session_id].get("partitions", []):
                 if partition["partition_number"] == partition_number:
+                    if "alarm_memory" in data:
+                        partition["alarm_memory"] = data["alarm_memory"]
                     if "status" in data:
                         partition["status"] = data["status"]
                     break
@@ -370,6 +430,9 @@ class NeoHubClient:
         if session_id in self._state:
             for zone in self._state[session_id].get("zones", []):
                 if zone["zone_number"] == zone_number:
+                    for key in ("in_alarm", "alarm_memory"):
+                        if key in data:
+                            zone[key] = data[key]
                     if "open" in data:
                         zone["open"] = data["open"]
                     if "bypassed" in data:
@@ -385,6 +448,73 @@ class NeoHubClient:
                 _LOGGER.exception("Error in zone_update callback")
 
     # ── Commands ────────────────────────────────────────────────────────
+
+    async def _command(self, action: str, session_id: str, partition_number: int | None, **fields: Any) -> None:
+        if not self.connected or not self._ws or self._ws.closed:
+            raise NeoHubConnectionError("NeoHubPro is disconnected")
+        if not {action, "command_result"} <= self.capabilities:
+            raise NeoHubError("Update and restart NeoHubPro to enable this action")
+        session = self.state.get(session_id, {})
+        if action != "set_virtual_zone":
+            if not any(p["partition_number"] == partition_number for p in session.get("partitions", [])):
+                raise NeoHubError("Partition is unavailable")
+            fields["partition_number"] = partition_number
+        request_id = uuid4().hex
+        future = asyncio.get_running_loop().create_future()
+        self._pending[request_id] = future
+        try:
+            async with asyncio.timeout(30):
+                await self._send({"type": action, "request_id": request_id,
+                                  "session_id": session_id, **fields})
+                await future
+        except TimeoutError as exc:
+            raise NeoHubError("Command timed out. Check panel state before retrying.") from exc
+        except (aiohttp.ClientError, OSError) as exc:
+            raise NeoHubConnectionError("Command delivery unconfirmed") from exc
+        finally:
+            self._pending.pop(request_id, None)
+            if not future.done():
+                future.cancel()
+
+    async def set_pgm(self, session_id: str, partition: int, output: int, slots: list[int], on: bool) -> None:
+        channels = self.state.get(session_id, {}).get("pgms", [])
+        if type(on) is not bool or not slots or not any(
+            c["partition_number"] == partition and c["output"] == output and c["slots"] == slots
+            for c in channels
+        ):
+            raise NeoHubError("PGM unavailable or reassigned")
+        await self._command("set_pgm", session_id, partition, output=output, slots=slots, on=on)
+
+    async def set_virtual_zone(self, session_id: str, slot: int, zone_number: int, **flags: bool) -> None:
+        if not flags or any(k not in VIRTUAL_FLAGS or not isinstance(v, bool) for k, v in flags.items()):
+            raise NeoHubError("Specify at least one valid virtual zone flag")
+        zones = self.state.get(session_id, {}).get("virtual_zones", [])
+        if not any(z["slot"] == slot and z["zone_number"] == zone_number for z in zones):
+            raise NeoHubError("Virtual zone mapping changed or unavailable")
+        mask = sum(VIRTUAL_FLAGS[k] for k in flags)
+        values = sum(VIRTUAL_FLAGS[k] for k, enabled in flags.items() if enabled)
+        await self._command("set_virtual_zone", session_id, None, slot=slot,
+                            zone_number=zone_number, mask=mask, values=values)
+
+    async def bypass_zone(self, session_id: str, partition_number: int, zone_number: int,
+                          bypass: bool, code: str | None = None) -> None:
+        zones = self.state.get(session_id, {}).get("zones", [])
+        if not any(z["zone_number"] == zone_number and partition_number in z.get("partitions", []) for z in zones):
+            raise NeoHubError("Zone is not assigned to the selected partition")
+        await self._command("bypass_zone", session_id, partition_number, zone_number=zone_number,
+                            bypass=bypass, code=code or None)
+
+    async def send_banner(self, session_id: str, partition_number: int, line1: str = "", line2: str = "",
+                          keypad: int = 1, route: str = "both", duration: int = 5) -> None:
+        if not (line1 + line2).strip():
+            raise NeoHubError("Enter at least one banner line")
+        await self._command("send_banner", session_id, partition_number, line1=line1, line2=line2,
+                            keypad=keypad, route=route, duration=duration)
+
+    async def buzzer(self, session_id: str, partition_number: int, pattern: int = 9,
+                     keypad: int = 1, duration: int = 1) -> None:
+        await self._command("buzzer", session_id, partition_number, pattern=pattern,
+                            keypad=keypad, duration=duration if pattern else 0)
 
     async def arm_away(
         self, session_id: str, partition_number: int, code: str | None = None

@@ -4,6 +4,14 @@ Local push integration for the NeoHubPro alarm server, forked from [NeoHub Home 
 
 **Compatibility** — Only the HS3128 has been tested with the fork. Other PowerSeries Pro models and panels supported by upstream NeoHub are likely to work. Device capabilities and available controls vary. PGM feedback and broader hardware coverage still need validation.
 
+## Screenshots
+
+| Alarm dashboard | Panel device details | Corbus keypad diagnostics |
+| :---: | :---: | :---: |
+| [<img src="docs/screenshots/alarm-dashboard.jpg" alt="Alarm dashboard" width="320">](SCREENSHOTS.md#alarm-dashboard) | [<img src="docs/screenshots/panel-device-details.jpg" alt="Panel device details" width="400">](SCREENSHOTS.md#panel-device-details) | [<img src="docs/screenshots/corbus-keypad-diagnostics.jpg" alt="Corbus keypad diagnostics" width="230">](SCREENSHOTS.md#corbus-keypad-diagnostics) |
+
+[View all 3 screenshots](SCREENSHOTS.md)
+
 ## Install or upgrade
 
 1. Start [NeoHubPro](https://github.com/mj-sakellaropoulos/NeoHubPro) and allow the panel to initialize. For automatic discovery of programmed outputs and virtual zones, configure installer access on the server.

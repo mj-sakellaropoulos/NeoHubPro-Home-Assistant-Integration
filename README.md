@@ -6,7 +6,7 @@ Local push integration for the NeoHubPro alarm server, forked from [NeoHub Home 
 
 ## Install or upgrade
 
-1. Start NeoHubPro and allow the panel to initialize. For automatic discovery of programmed outputs and virtual zones, configure installer access on the server.
+1. Start [NeoHubPro](https://github.com/mj-sakellaropoulos/NeoHubPro) and allow the panel to initialize. For automatic discovery of programmed outputs and virtual zones, configure installer access on the server.
 2. Copy `custom_components/neohub` to the Home Assistant configuration directory under `custom_components/neohub`. Back up the existing directory before replacing it. Restart Home Assistant.
 3. Open **Settings → Devices & services** and add **NeoHubPro**. Use a server hostname reachable from Home Assistant, normally on port 8080. Existing installations can retain the same entry. The domain, service prefix and existing identifiers remain `neohub`. Install only one variant at a time.
 

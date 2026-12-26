@@ -99,17 +99,7 @@ custom_components/neohub/
 
 ## Publishing
 
-### Library (pyneohub)
-
-- Publish to PyPI: https://pypi.org/project/pyneohub/
-- Repository: https://github.com/BrianHumlicek/DSC-Neo-Integration
-
-### Integration
-
-- Publish via HACS
-- Repository: https://github.com/BrianHumlicek/DSC-Neo-Integration
-- Users install from HACS, which downloads the integration
-- Home Assistant automatically installs `pydscneo` from PyPI (via `requirements` in manifest.json)
+The [NeoHubPro integration](https://github.com/mj-sakellaropoulos/NeoHubPro-Home-Assistant-Integration) bundles its Python client under `custom_components/neohub/pyneohub`. Include both in the same release. The [server](https://github.com/mj-sakellaropoulos/NeoHubPro) is maintained separately.
 
 ## Example: Adding a New Feature
 

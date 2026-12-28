@@ -7,18 +7,15 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import DeviceInfo
 
 from .actions import run_action
+from .zones import track_zones
 from .pyneohub.client import VIRTUAL_FLAGS
 from .const import DOMAIN, SIGNAL_CONNECTION_STATE, SIGNAL_STATE_UPDATED
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     hub = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([
-        ZoneBypass(hub, session_id, zone)
-        for session_id, session in hub.state.items()
-        for zone in session.get("zones", [])
-        if len(zone.get("partitions", [])) == 1
-    ])
+    track_zones(hass, entry, hub, async_add_entities, "switch",
+                lambda session_id, session, zone: ZoneBypass(hub, session_id, zone))
 
     # Mappings may arrive after startup via [560] reads or panel notifications.
     known = set()
@@ -117,6 +114,13 @@ class ZoneBypass(SwitchEntity):
         self._attr_unique_id = f"{session_id}_zone_{self._number}_bypass"
         self._attr_name = f"Bypass {zone.get('name') or 'Zone ' + str(self._number)}"
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, session_id)})
+
+    @callback
+    def update_assignment(self, partition):
+        if self._partition != partition:
+            self._partition = partition
+            if self.hass is not None:
+                self.async_write_ha_state()
 
     @property
     def _zone(self):

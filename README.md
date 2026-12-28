@@ -48,7 +48,11 @@ The iframe shares the server keypad session. Keys start locked in each tab. Omit
 
 ## Enrolled devices
 
-NeoHubPro publishes individual Corbus and PowerG devices through the existing WebSocket connection. Each appears under the panel with diagnostic binary sensors for trouble, tamper and supervision loss. PowerG devices and Corbus power supplies also expose low battery. The trouble entity includes the current slot, bus, section, address, scan timestamps, completeness and active trouble labels. Wireless zones include zone number and name.
+NeoHubPro publishes individual Corbus and PowerG devices through the existing WebSocket connection. A PowerG device appears under its identified host, which can be a wired RF keypad. Devices without a known host appear directly under the panel. Each device has diagnostic binary sensors for trouble, tamper and supervision loss. PowerG devices and Corbus power supplies also expose low battery. The trouble entity includes the current slot, bus, section, address, scan timestamps, completeness and active trouble labels. Wireless zones include zone number and name.
+
+Each wireless device with a decoded ID has a **PowerG ID** sensor under **Diagnostic**. It displays the enrollment ID with leading zeros and becomes unavailable when the enrollment disappears or the connection drops.
+
+For supported enrollments the trouble entity also exposes `powerg_id` (package QR field `g`), `powerg_label_code` (field `q`) and `device_model`. Known model matches appear in device details. The manufacturing serial is separate and remains untouched. The existing enrollment fingerprint still identifies devices and entities. Redact these identifying attributes before sharing diagnostics.
 
 The integration discovers devices after startup and on inventory updates. A disconnected panel or removed enrollment makes its entities unavailable. Missing health data can leave a sensor unknown. A clear supervision alarm does not establish connectivity. Battery percentages and signal measurements are not inferred.
 

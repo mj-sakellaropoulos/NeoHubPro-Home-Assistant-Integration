@@ -63,6 +63,73 @@ class EntityTests(IsolatedAsyncioTestCase):
         client._connected = False
         self.assertFalse(self.zones[-1].available)
 
+    @patch.object(binary_sensor.dr, "async_get")
+    async def test_powerg_host_hierarchy(self, registry):
+        def register(**info):
+            return SimpleNamespace(id=next(iter(info["identifiers"]))[1])
+        registry.return_value.async_get_or_create.side_effect = register
+        keypad = dict(device_id="Corbus-A", device_type="Keypad", bus="Corbus",
+                      integrated_host_address=461, is_powerg_host=True)
+        sensor = dict(device_id="PowerG-B", device_type="Wireless zone", bus="PowerG",
+                      parent_device_id="Corbus-A")
+        def update(devices):
+            self.hub.client._handle_message(dict(type="devices_update", session_id="BENCH", devices=devices))
+        update([sensor, keypad])
+        self.assertEqual(self.zones[-1].device_info.via_device_id, "BENCH_device_Corbus-A")
+        update([sensor])
+        self.assertEqual(self.zones[-1].device_info.via_device_id, "BENCH")
+        update([dict(keypad, slot=2), sensor])
+        self.assertEqual(len(self.zones), 10)
+        self.assertEqual(self.zones[-1].device_info.via_device_id, "BENCH_device_Corbus-A")
+
+    @patch.object(binary_sensor.dr, "async_get")
+    async def test_powerg_metadata_preserves_identity_and_serial(self, registry):
+        registry.return_value.async_get_or_create.return_value.id = "panel"
+        item = dict(device_id="PowerG-A", bus="PowerG", device_type="Wireless zone")
+        def update():
+            self.hub.client._handle_message(dict(type="devices_update", session_id="BENCH", devices=[item]))
+        update()
+        trouble = self.zones[3]
+        original_id = trouble.unique_id
+        item.update(device_model="PG9945", powerg_id="101-0042", powerg_label_code="0614802A")
+        update()
+        self.assertEqual(len(self.zones), 7)
+        self.assertEqual(trouble.unique_id, original_id)
+        self.assertEqual(trouble.device_info.model, "PG9945")
+        self.assertNotIn("serial_number", registry.return_value.async_get_or_create.call_args.kwargs)
+        self.assertEqual(trouble.extra_state_attributes["powerg_id"], "101-0042")
+        self.assertEqual(trouble.extra_state_attributes["powerg_label_code"], "0614802A")
+
+    @patch.object(binary_sensor.dr, "async_get")
+    async def test_powerg_id_sensor_tracks_enrollment(self, registry):
+        from custom_components.neohub import sensor
+        from homeassistant.const import EntityCategory
+
+        registry.return_value.async_get_or_create.return_value.id = "panel"
+        client = self.hub.client
+        client._connected = True
+        added = []
+        await sensor.async_setup_entry(self.hass, self.entry, added.extend)
+
+        def update(*items):
+            client._handle_message(dict(type="devices_update", session_id="BENCH", devices=list(items)))
+
+        device = dict(device_id="PowerG-A", bus="PowerG", device_type="Wireless zone")
+        update(device)
+        self.assertFalse(added)
+        update(dict(device, powerg_id="101-0042"))
+        entity, = added
+        self.assertEqual(entity.entity_category, EntityCategory.DIAGNOSTIC)
+        self.assertEqual(entity.device_info.identifiers, self.zones[3].device_info.identifiers)
+        self.assertEqual(entity.native_value, "101-0042")
+        update()
+        self.assertFalse(entity.available)
+        update(dict(device, slot=4, powerg_id="101-0042"))
+        self.assertTrue(entity.available)
+        self.assertEqual(len(added), 1)
+        client._connected = False
+        self.assertFalse(entity.available)
+
     async def test_bench_entity_identity_and_device_grouping(self):
         self.assertEqual(self.panel.unique_id, "BENCH_partition_1")
         self.assertEqual(self.panel.alarm_state.value, "disarmed")
@@ -75,6 +142,31 @@ class EntityTests(IsolatedAsyncioTestCase):
             self.assertFalse(zone.is_on)
         with patch.object(self.hub.client, "_connected", True):
             self.assertTrue(all(e.available for e in [self.panel, *self.zones]))
+
+    async def test_verified_removal_and_rediscovery(self):
+        from custom_components.neohub import switch, zones
+
+        switches = []
+        await switch.async_setup_entry(self.hass, self.entry, switches.extend)
+        state = snapshot()
+        current = state["sessions"][0]
+        current["zones"] = current["zones"][:1]
+        registry = Mock()
+        registry.async_get_entity_id.side_effect = lambda domain, platform, uid: domain + "." + uid
+        registry.async_get.side_effect = lambda key: SimpleNamespace(
+            config_entry_id="other" if "11" in key else self.entry.entry_id)
+        with patch.object(zones.er, "async_get", return_value=registry):
+            self.hub.client._handle_full_state(state)
+            registry.async_remove.assert_not_called()
+            current["unused_zones"] = [10, 11]
+            self.hub.client._handle_full_state(state)
+            registry.async_remove.assert_has_calls([
+                call("binary_sensor.BENCH_zone_10"), call("switch.BENCH_zone_10_bypass")
+            ], any_order=True)
+            self.assertEqual(registry.async_remove.call_count, 2)
+            self.hub.client._handle_full_state(snapshot())
+            self.assertEqual(self.zones[-2].unique_id, "BENCH_zone_10")
+            self.assertEqual(switches[-2].unique_id, "BENCH_zone_10_bypass")
 
     async def test_zone_10_contact_and_partial_bypass_updates(self):
         zone = self.zones[1]
@@ -153,7 +245,7 @@ class StartupTests(IsolatedAsyncioTestCase):
         self.assertEqual(self.hub.async_connect.await_count, 2)
         self.assertEqual(self.hub.async_wait_for_state_update.await_count, 2)
         self.hass.config_entries.async_forward_entry_setups.assert_awaited_once_with(
-            self.entry, [Platform.ALARM_CONTROL_PANEL, Platform.BINARY_SENSOR, Platform.SWITCH])
+            self.entry, [Platform.ALARM_CONTROL_PANEL, Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH])
         self.assertIs(self.hass.data[DOMAIN]["bench"], self.hub)
         self.hass.config_entries.async_unload_platforms.return_value = True
         self.assertTrue(await neohub.async_unload_entry(self.hass, self.entry))

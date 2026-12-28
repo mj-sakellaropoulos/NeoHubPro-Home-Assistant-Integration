@@ -19,6 +19,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, SIGNAL_CONNECTION_STATE, SIGNAL_STATE_UPDATED
 from .coordinator import NeoHubCoordinator
+from .zones import track_zones
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -42,58 +43,79 @@ async def async_setup_entry(
     """Set up DSC Neo binary sensor entities."""
     coordinator: NeoHubCoordinator = hass.data[DOMAIN][entry.entry_id]
 
-    entities: list[DscZoneSensor] = []
-    for session_id, session in coordinator.state.items():
-        session_name = session.get("name", f"NeoHubPro {session_id}")
-        for zone in session.get("zones", []):
-            entities.append(
-                DscZoneSensor(
-                    coordinator=coordinator,
-                    session_id=session_id,
-                    session_name=session_name,
-                    zone_number=zone["zone_number"],
-                    zone_name=zone.get(
-                        "name", f"Zone {zone['zone_number']}"
-                    ),
-                    device_class_str=zone.get("device_class", ""),
-                    initial_open=zone.get("open", False),
-                    initial_bypassed=zone.get("bypassed", False),
-                    partition_list=zone.get("partitions", []),
-                    in_alarm=zone.get("in_alarm"),
-                    alarm_memory=zone.get("alarm_memory"),
-                )
-            )
+    def make_zone(session_id, session, zone):
+        return DscZoneSensor(
+            coordinator=coordinator,
+            session_id=session_id,
+            session_name=session.get("name", f"NeoHubPro {session_id}"),
+            zone_number=zone["zone_number"],
+            zone_name=zone.get("name", f"Zone {zone['zone_number']}"),
+            device_class_str=zone.get("device_class", ""),
+            initial_open=zone.get("open", False),
+            initial_bypassed=zone.get("bypassed", False),
+            partition_list=zone.get("partitions", []),
+            in_alarm=zone.get("in_alarm"),
+            alarm_memory=zone.get("alarm_memory"),
+        )
 
-    async_add_entities(entities)
+    track_zones(hass, entry, coordinator, async_add_entities, "binary_sensor", make_zone)
 
     # Enrollment can finish after platform setup. Share one index across all sensors.
     enrolled = {}
-    known = set()
+    known = {}
+    topology = {}
+    topology_ids = {}
 
     @callback
     def refresh_devices():
         enrolled.clear()
         new = []
         for session_id, session in coordinator.state.items():
-            for device in session.get("devices", []):
-                if not isinstance(device, dict) or not device.get("device_id"):
-                    continue
-                key = (session_id, device["device_id"])
+            devices = [d for d in session.get("devices", []) if isinstance(d, dict) and d.get("device_id")]
+            if not devices:
+                continue
+            registry = dr.async_get(hass)
+            panel = registry.async_get_or_create(
+                config_entry_id=entry.entry_id,
+                identifiers={(DOMAIN, session_id)},
+                name=session.get("name") or session_id,
+                manufacturer="DSC",
+                model="Neo",
+            )
+            hosts = {}
+            # Register the physical host first, regardless of wire order.
+            for device in sorted(devices, key=lambda d: d["bus"] == "PowerG"):
+                device_id = device["device_id"]
+                key = (session_id, device_id)
                 enrolled[key] = device
+                parent_id = panel.id
+                if device["bus"] == "PowerG":
+                    parent_id = hosts.get(device.get("parent_device_id"), panel.id)
+                info = device_metadata(session_id, device, parent_id)
+                if topology.get(key) != info:
+                    registered = registry.async_get_or_create(
+                        config_entry_id=entry.entry_id,
+                        identifiers=info.identifiers,
+                        via_device_id=info.via_device_id,
+                        name=info.name,
+                        manufacturer=info.manufacturer,
+                        model=info.model,
+                    )
+                    topology[key] = info
+                    for sensor in known.get(key, []):
+                        sensor.update_device_info(info)
+                    topology_ids[key] = registered.id
+                if device.get("is_powerg_host") and device["bus"] == "Corbus":
+                    hosts[device_id] = topology_ids[key]
                 if key in known:
                     continue
-                parent = dr.async_get(hass).async_get_or_create(
-                    config_entry_id=entry.entry_id,
-                    identifiers={(DOMAIN, session_id)},
-                    name=session.get("name") or session_id,
-                    manufacturer="DSC",
-                    model="Neo",
-                )
-                known.add(key)
+                known[key] = []
                 for field, name, kind in DEVICE_FLAGS:
                     if field == "low_battery" and device["bus"] == "Corbus" and "supply" not in device["device_type"].lower():
                         continue
-                    new.append(DeviceDiagnostic(coordinator.client, enrolled, key, field, name, kind, parent.id))
+                    sensor = DeviceDiagnostic(coordinator.client, enrolled, key, field, name, kind, parent_id)
+                    known[key].append(sensor)
+                    new.append(sensor)
         if new:
             async_add_entities(new)
 
@@ -197,6 +219,20 @@ DEVICE_FLAGS = (
 )
 
 
+def device_metadata(session_id, device, parent_id):
+    device_id = device["device_id"]
+    model = device.get("device_model") or device["device_type"]
+    if device.get("integrated_host_address") is not None:
+        model += " with integrated PowerG host"
+    return DeviceInfo(
+        identifiers={(DOMAIN, f"{session_id}_device_{device_id}")},
+        via_device_id=parent_id,
+        name=device.get("zone_name") or f"{device['bus']} {device['device_type']} {device_id[-6:]}",
+        manufacturer="DSC",
+        model=model,
+    )
+
+
 class DeviceDiagnostic(BinarySensorEntity):
     """A panel-reported condition on a specific enrollment."""
 
@@ -215,13 +251,10 @@ class DeviceDiagnostic(BinarySensorEntity):
         self._attr_unique_id = f"{identity}_{field}"
         self._attr_name = name
         self._attr_device_class = kind
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, identity)},
-            via_device_id=parent_id,
-            name=device.get("zone_name") or f"{device['bus']} {device['device_type']} {device_id[-6:]}",
-            manufacturer="DSC",
-            model=device["device_type"],
-        )
+        self.update_device_info(device_metadata(session_id, device, parent_id))
+
+    def update_device_info(self, info):
+        self._attr_device_info = info
 
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
@@ -241,5 +274,7 @@ class DeviceDiagnostic(BinarySensorEntity):
             return {}
         device = self._enrolled.get(self._key, {})
         return {key: device[key] for key in (
-            "bus", "slot", "section", "address", "zone_number", "zone_name", "inventory_at", "summary_at", "complete", "active_troubles"
-        ) if key in device}
+            "bus", "slot", "section", "address", "parent_device_id", "is_powerg_host",
+            "powerg_id", "powerg_label_code", "device_model",
+            "integrated_host_address", "zone_number", "zone_name", "inventory_at", "summary_at", "complete", "active_troubles"
+        ) if device.get(key) is not None}

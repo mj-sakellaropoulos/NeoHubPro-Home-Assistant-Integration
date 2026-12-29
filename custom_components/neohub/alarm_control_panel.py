@@ -103,7 +103,15 @@ class DscAlarmPanel(AlarmControlPanelEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"alarm_memory": self._alarm_memory} if self._alarm_memory is not None else {}
+        attrs = {"alarm_memory": self._alarm_memory} if self._alarm_memory is not None else {}
+        session = self._coordinator.state.get(self._session_id, {})
+        active = [z for z in session.get("zones", []) if z.get("in_alarm") is True
+                  and self._partition_number in z.get("partitions", [])]
+        if active:
+            attrs["alarm_sources"] = [
+                {"zone_number": z["zone_number"], "name": z.get("name")} for z in active
+            ]
+        return attrs
 
     @property
     def alarm_state(self) -> AlarmControlPanelState | None:
@@ -118,6 +126,9 @@ class DscAlarmPanel(AlarmControlPanelEntity):
     async def async_added_to_hass(self) -> None:
         """Register dispatch listeners when added to hass."""
         self.async_on_remove(
+            self._coordinator.client.register_zone_update_callback(self._zone_alarm_changed)
+        )
+        self.async_on_remove(
             async_dispatcher_connect(
                 self.hass,
                 f"{SIGNAL_STATE_UPDATED}_partition_{self._session_id}_{self._partition_number}",
@@ -131,6 +142,11 @@ class DscAlarmPanel(AlarmControlPanelEntity):
                 self._handle_connection_state,
             )
         )
+
+    @callback
+    def _zone_alarm_changed(self, data):
+        if data.get("session_id") == self._session_id and "in_alarm" in data:
+            self.async_write_ha_state()
 
     @callback
     def _handle_update(self, data: dict[str, Any]) -> None:

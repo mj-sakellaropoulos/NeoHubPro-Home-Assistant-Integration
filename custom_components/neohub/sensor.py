@@ -5,11 +5,13 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import callback
 from homeassistant.helpers.entity import DeviceInfo
 
+from .panel_diagnostics import discover as discover_panel_diagnostics
 from .const import DOMAIN
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     hub = hass.data[DOMAIN][entry.entry_id]
+    discover_panel_diagnostics(hub, entry, async_add_entities, binary=False)
     values = {}
     known = set()
 

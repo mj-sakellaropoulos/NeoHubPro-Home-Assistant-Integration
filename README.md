@@ -46,6 +46,41 @@ grid_options:
 
 The iframe shares the server keypad session. Keys start locked in each tab. Omit the matrix parameter for the plain LCD font. See [remaining work](TODO.md) and [offline regression tests](tests/README.md).
 
+## Panel activity and maintenance
+
+These read-only features need a NeoHubPro server that sends panel diagnostics. They use the existing WebSocket and do not open an installer session or start a DLS download. Add, delete and program devices on the panel or in DLS5.
+
+### Wireless key events
+
+The **Wireless key** event entity belongs to the panel. For automations, listen for `neohub_wireless_key` on the HA event bus. Each event has `session_id`, `partition`, `action`, `code` and `received_at`. Filter by session when using multiple panels.
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: neohub_wireless_key
+    event_data:
+      session_id: "YOUR_SESSION_ID"
+      partition: 1
+      action: disarm
+actions:
+  - action: logbook.log
+    data:
+      name: Wireless key
+      message: Partition 1 disarmed by wireless key
+```
+
+Supported actions are `arm`, `disarm`, `fire`, `medical`, `panic`, `fire_restore`, `medical_restore` and `panic_restore`. The panel must send a corresponding live event. These codes do not identify a fob slot, physical button, user or arming mode. A generic function key or user action is insufficient evidence. Full state refreshes and historical downloads never fire the event.
+
+### Alarm source
+
+**Active alarm zones** lists zones currently reporting an alarm. Its attributes include names and assigned partitions. Each partition alarm entity also exposes `alarm_sources` while it has matching active zones. Alarm memory alone never marks a zone active. **Last alarm source** retains the latest recognized live alarm for the current panel session, including the event code, partition and receipt time. An unknown source can mean the panel did not send a recognized alarm event.
+
+### Trouble and maintenance
+
+See the panel's **Diagnostic** section for AC, panel battery, charger, bell, communications, cellular, Ethernet, telephone line, service, clock, RF, bus, tamper, supervision, fire, CO, ground and auxiliary power trouble. **Any trouble** includes other confirmed conditions too. The `reports` attribute identifies the source classes, slots and reasons. Panel battery and AC indicators use system-class reports. Tamper and supervision aggregate all reporting devices.
+
+A confirmed fault stays visible during partial coverage. Unconfirmed conditions and the total count are unknown until health coverage is complete. **Panel connected** describes the HA-to-panel path through NeoHubPro. Other diagnostics include initialization, session start, last inventory and trouble summary times, incomplete scans, tracked zone count, physical device count and active trouble count. Timestamps track server observations, not panel uptime.
+
 ## Enrolled devices
 
 NeoHubPro publishes individual Corbus and PowerG devices through the existing WebSocket connection. A PowerG device appears under its identified host, which can be a wired RF keypad. Devices without a known host appear directly under the panel. Each device has diagnostic binary sensors for trouble, tamper and supervision loss. PowerG devices and Corbus power supplies also expose low battery. The trouble entity includes the current slot, bus, section, address, scan timestamps, completeness and active trouble labels. Wireless zones include zone number and name.

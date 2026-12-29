@@ -62,6 +62,7 @@ class NeoHubClient:
         self._shutdown = False
         
         # Callbacks
+        self._on_activity: list[Callable[[str, dict[str, Any]], None]] = []
         self._on_devices: list[Callable[[], None]] = []
         self._on_pgms: list[Callable[[], None]] = []
         self._on_virtual_zones: list[Callable[[], None]] = []
@@ -87,6 +88,11 @@ class NeoHubClient:
         """Return the WebSocket URL."""
         scheme = "wss" if self.ssl else "ws"
         return f"{scheme}://{self.host}:{self.port}/api/ws"
+
+    def register_activity_callback(self, callback: Callable[[str, dict[str, Any]], None]) -> Callable[[], None]:
+        """Subscribe only to live events, never restored history."""
+        self._on_activity.append(callback)
+        return lambda: self._on_activity.remove(callback)
 
     def register_devices_callback(self, callback: Callable[[], None]) -> Callable[[], None]:
         self._on_devices.append(callback)
@@ -357,7 +363,23 @@ class NeoHubClient:
             devices = data.get("devices")
             if session is not None and isinstance(devices, list):
                 session["devices"] = devices
+                if isinstance(data.get("diagnostics"), dict):
+                    session["diagnostics"] = data["diagnostics"]
                 self._devices_changed()
+        elif msg_type == "panel_activity":
+            sid = data.get("session_id")
+            activity = data.get("activity")
+            if sid not in self._state or not isinstance(activity, dict):
+                return
+            diagnostics = self._state[sid].get("diagnostics")
+            if activity.get("alarm_source") and isinstance(diagnostics, dict):
+                diagnostics["last_alarm"] = activity
+                self._devices_changed()
+            for listener in tuple(self._on_activity):
+                try:
+                    listener(sid, activity)
+                except Exception:
+                    _LOGGER.exception("Error in panel activity callback")
         elif msg_type == "pgms_update":
             session = self._state.get(data.get("session_id"))
             pgms = data.get("pgms")

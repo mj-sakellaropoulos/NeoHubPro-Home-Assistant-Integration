@@ -17,6 +17,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .panel_diagnostics import discover as discover_panel_diagnostics
 from .const import DOMAIN, SIGNAL_CONNECTION_STATE, SIGNAL_STATE_UPDATED
 from .coordinator import NeoHubCoordinator
 from .zones import track_zones
@@ -42,6 +43,8 @@ async def async_setup_entry(
 ) -> None:
     """Set up DSC Neo binary sensor entities."""
     coordinator: NeoHubCoordinator = hass.data[DOMAIN][entry.entry_id]
+
+    discover_panel_diagnostics(coordinator, entry, async_add_entities, binary=True)
 
     def make_zone(session_id, session, zone):
         return DscZoneSensor(

@@ -1,6 +1,10 @@
 """Constants for the DSC Neo (via NeoHubPro) integration."""
 
 DOMAIN = "neohub"
+WIRELESS_KEY_ACTIONS = (
+    "arm", "disarm", "fire", "medical", "panic",
+    "fire_restore", "medical_restore", "panic_restore",
+)
 
 CONF_SSL = "ssl"
 CONF_ACCESS_TOKEN = "access_token"

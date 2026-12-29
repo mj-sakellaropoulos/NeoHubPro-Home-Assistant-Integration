@@ -130,6 +130,49 @@ class EntityTests(IsolatedAsyncioTestCase):
         client._connected = False
         self.assertFalse(entity.available)
 
+    async def test_key_activity_is_live_only_and_alarm_source_survives_restore(self):
+        from custom_components.neohub.panel_diagnostics import PanelSensor
+
+        self.hass.bus = Mock()
+        self.hub.async_setup()
+        state = snapshot()
+        alarm = {"alarm_source": "Alarm Zone 10", "zone_number": 10, "partition": 1}
+        state["sessions"][0]["diagnostics"] = {"last_alarm": alarm}
+        with patch.object(coordinator, "async_dispatcher_send"):
+            self.hub.client._handle_message(state)
+        self.hass.bus.async_fire.assert_not_called()
+        last = PanelSensor(self.hub, "BENCH", "last_alarm", "Last alarm source")
+        self.assertIn("Contact 10", last.native_value)
+        for action in ("panic", "panic_restore"):
+            self.hub.client._handle_message({
+                "type": "panel_activity", "session_id": "BENCH",
+                "activity": {"partition": 1, "wireless_key_action": action,
+                             "alarm_source": "Wireless panic" if action == "panic" else None},
+            })
+        self.assertEqual(last.native_value, "Wireless panic")
+        self.assertEqual(self.hass.bus.async_fire.call_count, 2)
+        self.assertEqual(self.hass.bus.async_fire.call_args.args[0], "neohub_wireless_key")
+        await self.hub.async_shutdown()
+
+    async def test_partial_health_and_partition_alarm_sources(self):
+        from custom_components.neohub.panel_diagnostics import PanelFlag, PanelSensor
+
+        session = self.hub.state["BENCH"]
+        data = session["diagnostics"] = {"health_complete": False, "active_troubles": [
+            {"device_class": 1, "code": 3}, {"device_class": 0, "code": 132}]}
+        battery = PanelFlag(self.hub, "BENCH", "battery", "Panel battery")
+        self.assertIsNone(battery.is_on)
+        self.assertTrue(PanelFlag(self.hub, "BENCH", "ac", "AC").is_on)
+        data["health_complete"] = True
+        self.assertFalse(battery.is_on)
+        session["zones"][1].update(in_alarm=True)
+        session["zones"][2].update(in_alarm=True, partitions=[2])
+        self.assertEqual(self.panel.extra_state_attributes["alarm_sources"],
+                         [{"zone_number": 10, "name": "Contact 10"}])
+        self.assertEqual(PanelSensor(self.hub, "BENCH", "alarm_zones", "Zones").native_value, "10, 11")
+        session["zones"][1].update(in_alarm=False, alarm_memory=True)
+        self.assertNotIn("alarm_sources", self.panel.extra_state_attributes)
+
     async def test_bench_entity_identity_and_device_grouping(self):
         self.assertEqual(self.panel.unique_id, "BENCH_partition_1")
         self.assertEqual(self.panel.alarm_state.value, "disarmed")
@@ -245,7 +288,7 @@ class StartupTests(IsolatedAsyncioTestCase):
         self.assertEqual(self.hub.async_connect.await_count, 2)
         self.assertEqual(self.hub.async_wait_for_state_update.await_count, 2)
         self.hass.config_entries.async_forward_entry_setups.assert_awaited_once_with(
-            self.entry, [Platform.ALARM_CONTROL_PANEL, Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH])
+            self.entry, [Platform.ALARM_CONTROL_PANEL, Platform.BINARY_SENSOR, Platform.EVENT, Platform.SENSOR, Platform.SWITCH])
         self.assertIs(self.hass.data[DOMAIN]["bench"], self.hub)
         self.hass.config_entries.async_unload_platforms.return_value = True
         self.assertTrue(await neohub.async_unload_entry(self.hass, self.entry))

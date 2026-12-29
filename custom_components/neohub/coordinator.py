@@ -10,7 +10,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
-from .const import SIGNAL_CONNECTION_STATE, SIGNAL_STATE_UPDATED
+from .const import SIGNAL_CONNECTION_STATE, SIGNAL_STATE_UPDATED, WIRELESS_KEY_ACTIONS
 from .pyneohub import NeoHubClient, NeoHubConnectionError
 
 _LOGGER = logging.getLogger(__name__)
@@ -109,6 +109,19 @@ class NeoHubCoordinator:
         self._unregister_callbacks.append(
             self._client.register_zone_update_callback(self._handle_zone_update)
         )
+
+        self._unregister_callbacks.append(
+            self._client.register_activity_callback(self._handle_activity)
+        )
+
+    def _handle_activity(self, session_id, activity):
+        action = activity.get("wireless_key_action")
+        if action in WIRELESS_KEY_ACTIONS:
+            self.hass.bus.async_fire("neohub_wireless_key", {
+                "session_id": session_id, "action": action,
+                "partition": activity.get("partition"), "code": activity.get("code"),
+                "received_at": activity.get("received_at"),
+            })
 
     def _handle_connection(self) -> None:
         """Handle connection event."""

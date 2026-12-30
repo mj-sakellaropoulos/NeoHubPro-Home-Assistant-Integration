@@ -115,6 +115,10 @@ class NeoHubCoordinator:
         )
 
     def _handle_activity(self, session_id, activity):
+        for kind in ("event_buffer", "arm_disarm"):
+            record = activity.get(kind)
+            if isinstance(record, dict):
+                self.hass.bus.async_fire(f"neohub_{kind}", {**record, "session_id": session_id})
         action = activity.get("wireless_key_action")
         if action in WIRELESS_KEY_ACTIONS:
             self.hass.bus.async_fire("neohub_wireless_key", {

@@ -14,3 +14,7 @@
 - Verify entity-registry continuity when upgrading an existing installation and reconnecting with a changed panel configuration.
 - Check tile layouts, keypad audio restrictions, HTTPS embedding and touch controls on desktop and mobile.
 - Verify active alarms, restored zones and retained alarm memory on additional panel models. Run the offline suites against supported Home Assistant releases.
+
+## Live activity coverage
+
+Cover bursts of live records, reconnects during exit delay and missing labels. Verify wireless key identity independently of the assigned user.

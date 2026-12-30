@@ -225,9 +225,34 @@ class EntityTests(IsolatedAsyncioTestCase):
             self.assertEqual(write.call_count, 3)
         self.assertFalse(self.zones[0].is_on)
 
+    async def test_arm_before_exit_delay_is_not_published_as_armed(self):
+        with patch.object(type(self.panel), "async_write_ha_state") as write, \
+                patch("custom_components.neohub.alarm_control_panel.asyncio.get_running_loop") as loop:
+            timer = loop.return_value.call_later
+            self.panel._handle_update({"status": "armed_away"})
+            self.panel._handle_update({"status": "armed_away"})
+            timer.assert_called_once()
+            write.assert_not_called()
+            self.panel._handle_update({"status": "arming"})
+            timer.return_value.cancel.assert_called_once()
+            self.assertEqual(self.panel.alarm_state.value, "arming")
+            self.panel._handle_update({"status": "armed_away"})
+            self.assertEqual(self.panel.alarm_state.value, "armed_away")
+            self.assertEqual(write.call_count, 2)
+
+    async def test_arm_without_exit_delay_is_published_after_grace_period(self):
+        with patch.object(type(self.panel), "async_write_ha_state") as write, \
+                patch("custom_components.neohub.alarm_control_panel.asyncio.get_running_loop") as loop:
+            self.panel._handle_update({"status": "armed_home"})
+            delay, finish = loop.return_value.call_later.call_args.args
+            self.assertEqual(delay, 0.5)
+            finish()
+            self.assertEqual(self.panel.alarm_state.value, "armed_home")
+            write.assert_called_once()
+
     async def test_partition_states_and_unknown_fallback(self):
         with patch.object(type(self.panel), "async_write_ha_state"):
-            for status in ("armed_away", "armed_home", "armed_night", "arming", "pending", "triggered", "disarmed"):
+            for status in ("arming", "armed_away", "armed_home", "armed_night", "pending", "triggered", "disarmed"):
                 with self.subTest(status=status):
                     self.panel._handle_update({"status": status})
                     self.assertEqual(self.panel.alarm_state.value, status)

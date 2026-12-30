@@ -4,6 +4,8 @@ Local push integration for the NeoHubPro alarm server, forked from [NeoHub Home 
 
 **Compatibility** — Only the HS3128 has been tested with the fork. Other PowerSeries Pro models and panels supported by upstream NeoHub are likely to work. Device capabilities and available controls vary. PGM feedback and broader hardware coverage still need validation.
 
+[Feature guide](FEATURES.md) · [Screenshot gallery](SCREENSHOTS.md) · [Remaining work](TODO.md)
+
 ## Screenshots
 
 | Alarm dashboard | Panel device details | Corbus keypad diagnostics |
@@ -50,6 +52,28 @@ The iframe shares the server keypad session. Keys start locked in each tab. Omit
 
 These read-only features need a NeoHubPro server that sends panel diagnostics. They use the existing WebSocket and do not open an installer session or start a DLS download. Add, delete and program devices on the panel or in DLS5.
 
+### Live event buffer and arm/disarm history
+
+Enable event buffer reporting (0x0110) in NeoHubPro under **Event Buffer > Event Reporting Configuration**. The server defaults to read-only. To enable edits, set `EventReporting__AllowWrite=true` on NeoHubPro, read the configuration and explicitly save changes while disarmed. Each panel gets two additional event entities. The entities show the latest occurrence. Use the HA event bus for automations that need every record in a burst.
+
+- **Event buffer** fires `neohub_event_buffer` for each incoming record, including unknown codes. Fields include `session_id`, `received_at`, `partition` (0 for system), `code`, `description`, `group`, `index` and hexadecimal `payload`. Undecodable records retain the payload.
+- **Arm disarm** fires `neohub_arm_disarm` for each opening or closing group. It reports `session_id`, `partition`, `received_at`, `action` (arm or disarm), `codes` and optional `source`, `mode`, `user_number` and cached `user_name`. NeoHubPro groups compatible records for up to two seconds per partition. Conflicting values or a change of direction start another group. A user alone does not identify a keypad or key fob.
+
+The server looks up a missing user label by slot during correlation. Blank or unavailable labels leave the user number intact. The alarm entity allows 500 ms for an exit delay to follow a direct transition from disarmed to armed. A reported delay immediately shows `arming`. An arm without a delay settles when the timer expires.
+
+Example automation trigger for interactive arming
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: neohub_arm_disarm
+    event_data:
+      action: arm
+      source: interactive
+```
+
+Filter by `session_id` and `partition` for a specific panel and area. Only live traffic reaches these events. Offline periods, reconnects and manual history downloads do not backfill HA. Recorder history may contain user names and security activity.
+
 ### Wireless key events
 
 The **Wireless key** event entity belongs to the panel. For automations, listen for `neohub_wireless_key` on the HA event bus. Each event has `session_id`, `partition`, `action`, `code` and `received_at`. Filter by session when using multiple panels.
@@ -95,6 +119,6 @@ Identity uses the panel, bus and enrollment fingerprint. Moving slots preserves 
 
 ### Alarm dashboard
 
-The [example dashboard](examples/alarm-dashboard.yaml) includes alarm controls, zone and output tiles, three keypad diagnostic tiles and the virtual keypad. Replace example entity IDs with those from your device registry and use a browser-accessible NeoHubPro URL with the correct panel session ID. The example uses a wired keypad. Add a low battery tile only for devices with that entity.
+The [example dashboard](examples/alarm-dashboard.yaml) includes alarm controls, panel activity, zone and output tiles, three keypad diagnostic tiles and the virtual keypad. Replace example entity IDs with those from your device registry and use a browser-accessible NeoHubPro URL with the correct panel session ID. The example uses a wired keypad. Add a low battery tile only for devices with that entity.
 
 The HS3128 bench registered a Corbus keypad under the panel with trouble, tamper and supervision loss sensors. Enrollment and a clear trouble summary do not verify that the keypad is responding. PowerG enrollment and real fault transitions still need hardware coverage.

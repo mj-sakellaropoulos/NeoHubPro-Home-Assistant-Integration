@@ -18,6 +18,21 @@ views:
               - type: alarm-modes
                 modes: [armed_home, armed_away, armed_night, disarmed]
           - type: heading
+            heading: Panel activity
+            icon: mdi:alarm-light-outline
+          - type: tile
+            entity: event.living_room_example_panel_arm_disarm
+            name: Arm / disarm
+            state_content: [event_type, state]
+          - type: tile
+            entity: event.living_room_example_panel_event_buffer
+            name: Latest panel event
+            state_content: [description, state]
+          - type: tile
+            entity: event.living_room_example_panel_wireless_key
+            name: Wireless key
+            grid_options: {columns: 12}
+          - type: heading
             heading: Zones
             icon: mdi:door
           - type: tile

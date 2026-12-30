@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -91,6 +92,8 @@ class DscAlarmPanel(AlarmControlPanelEntity):
         self._session_id = session_id
         self._partition_number = partition_number
         self._status = initial_status
+        self._pending_arm: asyncio.TimerHandle | None = None
+        self._arm_target: str | None = None
         self._alarm_memory = alarm_memory
         self._attr_unique_id = f"{session_id}_partition_{partition_number}"
         self._attr_name = partition_name
@@ -125,6 +128,7 @@ class DscAlarmPanel(AlarmControlPanelEntity):
 
     async def async_added_to_hass(self) -> None:
         """Register dispatch listeners when added to hass."""
+        self.async_on_remove(self._cancel_arm)
         self.async_on_remove(
             self._coordinator.client.register_zone_update_callback(self._zone_alarm_changed)
         )
@@ -154,12 +158,40 @@ class DscAlarmPanel(AlarmControlPanelEntity):
         if "alarm_memory" in data:
             self._alarm_memory = data["alarm_memory"]
         if "status" in data:
-            self._status = data["status"]
+            status = data["status"]
+            # The initial arm notification can precede the exit delay by ~200 ms.
+            # Keep one deadline even if several updates repeat the requested mode.
+            if self._status == "disarmed" and status in ("armed_away", "armed_home", "armed_night"):
+                self._arm_target = status
+                if self._pending_arm is None:
+                    self._pending_arm = asyncio.get_running_loop().call_later(0.5, self._finish_arm)
+                if "alarm_memory" in data:
+                    self.async_write_ha_state()
+                return
+            self._cancel_arm()
+            self._status = status
         self.async_write_ha_state()
+
+    @callback
+    def _cancel_arm(self) -> None:
+        if self._pending_arm is not None:
+            self._pending_arm.cancel()
+            self._pending_arm = None
+        self._arm_target = None
+
+    @callback
+    def _finish_arm(self) -> None:
+        self._pending_arm = None
+        if self._arm_target is not None:
+            self._status = self._arm_target
+            self._arm_target = None
+            self.async_write_ha_state()
 
     @callback
     def _handle_connection_state(self, connected: bool) -> None:
         """Handle a connection state change."""
+        if not connected:
+            self._cancel_arm()
         self.async_write_ha_state()
 
     async def async_alarm_arm_away(self, code: str | None = None) -> None:

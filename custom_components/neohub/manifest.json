@@ -5,6 +5,7 @@
   "config_flow": true,
   "documentation": "https://github.com/mj-sakellaropoulos/NeoHubPro-Home-Assistant-Integration",
   "integration_type": "hub",
+  "after_dependencies": ["frontend", "history"],
   "iot_class": "local_push",
   "version": "1.0.1"
 }

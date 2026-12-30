@@ -119,6 +119,8 @@ Identity uses the panel, bus and enrollment fingerprint. Moving slots preserves 
 
 ### Alarm dashboard
 
+Use the [Activity card](FEATURES.md#activity-dashboard) to browse arm/disarm summaries and individual panel events together. The card includes time ranges, search, partition filtering, pagination and expandable details. It uses Home Assistant history and requires no separate card download.
+
 The [example dashboard](examples/alarm-dashboard.yaml) includes alarm controls, panel activity, zone and output tiles, three keypad diagnostic tiles and the virtual keypad. Replace example entity IDs with those from your device registry and use a browser-accessible NeoHubPro URL with the correct panel session ID. The example uses a wired keypad. Add a low battery tile only for devices with that entity.
 
 The HS3128 bench registered a Corbus keypad under the panel with trouble, tamper and supervision loss sensors. Enrollment and a clear trouble summary do not verify that the keypad is responding. PowerG enrollment and real fault transitions still need hardware coverage.

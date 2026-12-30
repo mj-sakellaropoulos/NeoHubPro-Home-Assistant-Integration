@@ -83,6 +83,21 @@ Open the panel under **Settings > Devices & services**. Corbus modules and Power
 - **Panel troubles** cover power, communications, service, clock, radio, bus, tamper, supervision and other reported conditions. Inspect the reports attribute for the affected slot and reason.
 - **Maintenance** includes connection and initialization, last inventory and health refresh, incomplete coverage and tracked counts. Startup inventory can wait until disarm. Confirmed faults remain visible during partial reads.
 
+## Activity dashboard
+
+The integration loads the card automatically when the Home Assistant frontend is available. Restart Home Assistant after installing the files and refresh the browser. The [example dashboard](examples/alarm-dashboard.yaml) includes a full-width Activity view. To add the card to another dashboard, replace the example entity IDs with the two event entities for the same panel.
+
+```yaml
+type: custom:neohub-activity
+arm_disarm: event.living_room_example_panel_arm_disarm
+event_buffer: event.living_room_example_panel_event_buffer
+page_size: 8
+```
+
+The card opens on the last 24 hours. Choose one hour, one day, three days or seven days. Both tables share the search and partition filters. Search for a code to match both individual events and the summaries containing that code. Each table has independent pagination. Select a row to reveal its attributes, including the original receipt time, component codes or raw payload.
+
+Times in the tables reflect when Home Assistant recorded each event. A summary can appear about two seconds after its component records. The card uses the signed-in user's access to History and updates as the entities change. The History integration and Recorder must retain both entities for historical browsing. A manual panel history download does not populate these tables.
+
 ## Dashboard and troubleshooting
 
 Replace the example entity IDs with IDs from your registry. The panel activity tiles show the latest occurrence. Open the entity history for earlier occurrences retained by Recorder. Use the [keypad card instructions](README.md#virtual-keypad) for the browser URL, permitted frame origins and sizing. Key entry starts locked in each browser.

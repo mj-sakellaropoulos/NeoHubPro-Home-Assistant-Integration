@@ -104,3 +104,11 @@ views:
             grid_options:
               columns: 12
               rows: 11
+  - title: Activity
+    path: activity
+    type: panel
+    cards:
+      - type: custom:neohub-activity
+        arm_disarm: event.living_room_example_panel_arm_disarm
+        event_buffer: event.living_room_example_panel_event_buffer
+        page_size: 8

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 import time
 
 from homeassistant.config_entries import ConfigEntry
@@ -32,6 +33,15 @@ STATE_STABLE_SECONDS = 10
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    if "frontend" in hass.config.components:
+        from homeassistant.components.frontend import add_extra_js_url
+        from homeassistant.components.http import StaticPathConfig
+
+        url = "/neohub/activity-card.js"
+        await hass.http.async_register_static_paths([
+            StaticPathConfig(url, str(Path(__file__).with_name("activity-card.js")), False)
+        ])
+        add_extra_js_url(hass, f"{url}?v=1")
     register_actions(hass)
     return True
 

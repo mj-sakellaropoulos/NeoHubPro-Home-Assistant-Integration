@@ -250,6 +250,36 @@ class EntityTests(IsolatedAsyncioTestCase):
             self.assertEqual(self.panel.alarm_state.value, "armed_home")
             write.assert_called_once()
 
+    async def test_entry_delay_through_client_and_dispatcher(self):
+        self.hub._register_callbacks()
+        listeners = {}
+
+        def connect(hass, signal, callback):
+            listeners[signal] = callback
+            return Mock()
+
+        def dispatch(hass, signal, data):
+            if signal in listeners:
+                listeners[signal](data)
+
+        self.panel.hass = self.hass
+        with patch.object(alarm_control_panel, "async_dispatcher_connect", connect), \
+                patch.object(coordinator, "async_dispatcher_send", dispatch), \
+                patch.object(type(self.panel), "async_write_ha_state"):
+            await self.panel.async_added_to_hass()
+            client = self.hub.client
+            for status in ("arming", "armed_away", "pending", "triggered", "disarmed"):
+                client._handle_message(dict(type="partition_update", session_id="BENCH",
+                                            partition_number=1, status=status))
+                self.assertEqual(self.hub.state["BENCH"]["partitions"][0]["status"], status)
+                self.assertEqual(self.panel.alarm_state.value, status)
+
+            # A reconnect while the entry timer is running must restore Pending too.
+            state = snapshot()
+            state["sessions"][0]["partitions"][0]["status"] = "pending"
+            client._handle_message(state)
+            self.assertEqual(self.panel.alarm_state.value, "pending")
+
     async def test_partition_states_and_unknown_fallback(self):
         with patch.object(type(self.panel), "async_write_ha_state"):
             for status in ("arming", "armed_away", "armed_home", "armed_night", "pending", "triggered", "disarmed"):
